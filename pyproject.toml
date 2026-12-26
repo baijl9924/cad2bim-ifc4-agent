@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cad2bim-ifc4-agent"
+version = "0.1.0"
+description = "Offline-ready CAD (DXF) to IFC4 BIM reconstruction engine covering all 8 Tianchi 532538 component classes with cross-sheet axis alignment and automated geometric self-check repair."
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "baijl9924"}]
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dxf = ["ezdxf>=1.1"]
+ifc = ["ifcopenshell>=0.7"]
+dev = ["pytest>=7.4", "ezdxf>=1.1"]
+
+[project.scripts]
+cad2bim = "cad2bim.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

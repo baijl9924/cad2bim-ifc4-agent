@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>CAD2BIM IFC4 3D Inspector - Tianchi 532538</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #111827;
+    --border: #1f2937;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --accent: #38bdf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    height: 100vh;
+    display: grid;
+    grid-template-columns: 1fr 310px;
+    overflow: hidden;
+  }
+  #stage { position: relative; overflow: hidden; }
+  canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .hud {
+    position: absolute;
+    left: 16px;
+    top: 14px;
+    background: rgba(17, 24, 39, 0.85);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 12px;
+    line-height: 1.5;
+    pointer-events: none;
+  }
+  .hud h1 { font-size: 14px; font-weight: 600; color: #f8fafc; }
+  .hud .sub { color: var(--muted); }
+  aside {
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    padding: 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    font-size: 12px;
+  }
+  .card {
+    background: rgba(15, 23, 42, 0.7);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+  }
+  .card h2 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  button {
+    background: #1e293b;
+    color: var(--text);
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  button.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  label.cls-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 3px 0;
+    cursor: pointer;
+  }
+  .swatch {
+    width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 6px;
+  }
+  .kpi { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi div { background: #0f172a; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+  .kpi strong { display: block; font-size: 16px; color: var(--accent); }
+  .repair-item {
+    border-left: 2px solid #f59e0b;
+    padding-left: 7px;
+    margin-bottom: 6px;
+    color: #cbd5e1;
+    line-height: 1.35;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div class="hud">
+    <h1 id="title">CAD2BIM IFC4 3D Inspector</h1>
+    <div class="sub">Drag: orbit | Wheel: zoom | Shift+Drag: pan</div>
+  </div>
+</div>
+<aside>
+  <div class="card">
+    <h2>Benchmark KPIs</h2>
+    <div class="kpi" id="kpis"></div>
+  </div>
+  <div class="card">
+    <h2>Storey Filter</h2>
+    <div class="btn-row" id="storeys"></div>
+  </div>
+  <div class="card">
+    <h2>View Options</h2>
+    <div class="btn-row">
+      <button id="btnReset">Reset View</button>
+      <button id="btnWire">Wireframe</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>8 Official IFC4 Classes</h2>
+    <div id="classes"></div>
+  </div>
+  <div class="card">
+    <h2>Self-Check Repair Log</h2>
+    <div id="repairs" style="max-height:220px;overflow-y:auto;"></div>
+  </div>
+</aside>
+<script>
+const DATA = {"project": "Tianchi532538_Demo_Building", "stories": ["F0", "F1", "F2", "ROOF"], "elements": [{"id": "COL_0001", "type": "IfcColumn", "cat": "column", "storey": "F1", "name": "Column KZ1 500x500", "cx": 0.0, "cy": 0.0, "z0": 0.0, "z0_eff": 0.0, "l": 500.0, "w": 500.0, "h": 3600.0, "yaw": 0.0}, {"id": "COL_0002", "type": "IfcColumn", "cat": "column", "storey": "F1", "name": "Column KZ1 500x500", "cx": 6000.0, "cy": 0.0, "z0": 0.0, "z0_eff": 0.0, "l": 500.0, "w": 500.0, "h": 3600.0, "yaw": 0.0}, {"id": "COL_0003", "type": "IfcColumn", "cat": "column", "storey": "F1", "name": "Column KZ1 500x500", "cx": 12000.0, "cy": 0.0, "z0": 0.0, "z0_eff": 0.0, "l": 500.0, "w": 500.0, "h": 3600.0, "yaw": 0.0}, {"id": "COL_0004", "type": "IfcColumn", "cat": "column", "storey": "F1", "name": "Column KZ1 500x500", "cx": 0.0, "cy": 6000.0, "z0": 0.0, "z0_eff": 0.0, "l": 500.0, "w": 500.0, "h": 3600.0, "yaw": 0.0}, {"id": "COL_0005", "type": "IfcColumn", "cat": "column", "storey": "F1", "name": "Column KZ1 500x500", "cx": 6000.0, "cy": 6000.0, "z0": 0.0, "z0_eff": 0.0, "l": 500.0, "w": 500.0, "h": 3600.0, "yaw": 0.0}, {"id": "COL_0006", "type": "IfcColumn", "cat": "column", "storey": "F1", "name": "Column KZ1 500x500", "cx": 12000.0, "cy": 6000.0, "z0": 0.0, "z0_eff": 0.0, "l": 500.0, "w": 500.0, "h": 3600.0, "yaw": 0.0}, {"id": "COL_0007", "type": "IfcColumn", "cat": "column", "storey": "F2", "name": "Column KZ1 500x500", "cx": 0.0, "cy": 0.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 500.0, "w": 500.0, "h": 3600.0, "yaw": 0.0}, {"id": "COL_0008", "type": "IfcColumn", "cat": "column", "storey": "F2", "name": "Column KZ1 500x500", "cx": 6000.0, "cy": 0.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 500.0, "w": 500.0, "h": 3600.0, "yaw": 0.0}, {"id": "COL_0009", "type": "IfcColumn", "cat": "column", "storey": "F2", "name": "Column KZ1 500x500", "cx": 12000.0, "cy": 0.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 500.0, "w": 500.0, "h": 3600.0, "yaw": 0.0}, {"id": "COL_0010", "type": "IfcColumn", "cat": "column", "storey": "F2", "name": "Column KZ1 500x500", "cx": 0.0, "cy": 6000.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 500.0, "w": 500.0, "h": 3600.0, "yaw": 0.0}, {"id": "COL_0011", "type": "IfcColumn", "cat": "column", "storey": "F2", "name": "Column KZ1 500x500", "cx": 6000.0, "cy": 6000.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 500.0, "w": 500.0, "h": 3600.0, "yaw": 0.0}, {"id": "COL_0012", "type": "IfcColumn", "cat": "column", "storey": "F2", "name": "Column KZ1 500x500", "cx": 12000.0, "cy": 6000.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 500.0, "w": 500.0, "h": 3600.0, "yaw": 0.0}, {"id": "WALL_0001", "type": "IfcWall", "cat": "wall", "storey": "F1", "name": "Wall 200", "cx": 6000.0, "cy": 6000.0, "z0": 0.0, "z0_eff": 0.0, "l": 12000.0, "w": 200.0, "h": 3600.0, "yaw": 0.0}, {"id": "WALL_0002", "type": "IfcWall", "cat": "wall", "storey": "F1", "name": "Wall 200", "cx": 3000.0, "cy": 0.0, "z0": 0.0, "z0_eff": 0.0, "l": 6000.0, "w": 200.0, "h": 3600.0, "yaw": 0.0}, {"id": "WALL_0003", "type": "IfcWall", "cat": "wall", "storey": "F1", "name": "Wall 200", "cx": 0.0, "cy": 3000.0, "z0": 0.0, "z0_eff": 0.0, "l": 6000.0, "w": 200.0, "h": 3600.0, "yaw": 90.0}, {"id": "WALL_0004", "type": "IfcWall", "cat": "wall", "storey": "F1", "name": "Wall 200", "cx": 6000.0, "cy": 3000.0, "z0": 0.0, "z0_eff": 0.0, "l": 6000.0, "w": 200.0, "h": 3600.0, "yaw": 90.0}, {"id": "WALL_0005", "type": "IfcWall", "cat": "wall", "storey": "F1", "name": "Wall 200", "cx": 12000.0, "cy": 3000.0, "z0": 0.0, "z0_eff": 0.0, "l": 6000.0, "w": 200.0, "h": 3600.0, "yaw": 90.0}, {"id": "WALL_0006", "type": "IfcWall", "cat": "wall", "storey": "F2", "name": "Wall 200", "cx": 6000.0, "cy": 6000.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 12000.0, "w": 200.0, "h": 3600.0, "yaw": 0.0}, {"id": "WALL_0008", "type": "IfcWall", "cat": "wall", "storey": "F2", "name": "Wall 200", "cx": 3000.0, "cy": 0.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 6000.0, "w": 200.0, "h": 3600.0, "yaw": 0.0}, {"id": "WALL_0009", "type": "IfcWall", "cat": "wall", "storey": "F2", "name": "Wall 200", "cx": 0.0, "cy": 3000.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 6000.0, "w": 200.0, "h": 3600.0, "yaw": 90.0}, {"id": "WALL_0010", "type": "IfcWall", "cat": "wall", "storey": "F2", "name": "Wall 200", "cx": 12000.0, "cy": 3000.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 6000.0, "w": 200.0, "h": 3600.0, "yaw": 90.0}, {"id": "WALL_0011", "type": "IfcWall", "cat": "wall", "storey": "F2", "name": "Wall 200", "cx": 6000.0, "cy": 3000.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 6000.0, "w": 200.0, "h": 3600.0, "yaw": 90.0}, {"id": "WALL_0012", "type": "IfcWall", "cat": "wall", "storey": "ROOF", "name": "Parapet Wall", "cx": 6000.0, "cy": 6000.0, "z0": 7200.0, "z0_eff": 7200.0, "l": 12000.0, "w": 240.0, "h": 1000.0, "yaw": 0.0}, {"id": "WALL_0013", "type": "IfcWall", "cat": "wall", "storey": "ROOF", "name": "Parapet Wall", "cx": 6000.0, "cy": 0.0, "z0": 7200.0, "z0_eff": 7200.0, "l": 12000.0, "w": 240.0, "h": 1000.0, "yaw": 0.0}, {"id": "WALL_0014", "type": "IfcWall", "cat": "wall", "storey": "ROOF", "name": "Parapet Wall", "cx": 0.0, "cy": 3000.0, "z0": 7200.0, "z0_eff": 7200.0, "l": 6000.0, "w": 240.0, "h": 1000.0, "yaw": 90.0}, {"id": "WALL_0015", "type": "IfcWall", "cat": "wall", "storey": "ROOF", "name": "Parapet Wall", "cx": 12000.0, "cy": 3000.0, "z0": 7200.0, "z0_eff": 7200.0, "l": 6000.0, "w": 240.0, "h": 1000.0, "yaw": 90.0}, {"id": "BEAM_0001", "type": "IfcBeam", "cat": "beam", "storey": "F1", "name": "Beam KL1 300x600", "cx": 9000.0, "cy": 0.0, "z0": 3000.0, "z0_eff": 3000.0, "l": 6000.0, "w": 300.0, "h": 600.0, "yaw": 0.0}, {"id": "BEAM_0002", "type": "IfcBeam", "cat": "beam", "storey": "F1", "name": "Beam KL1 300x600", "cx": 3000.0, "cy": 6000.0, "z0": 3000.0, "z0_eff": 3000.0, "l": 6000.0, "w": 300.0, "h": 600.0, "yaw": 0.0}, {"id": "BEAM_0003", "type": "IfcBeam", "cat": "beam", "storey": "F1", "name": "Beam KL1 300x600", "cx": 9000.0, "cy": 6000.0, "z0": 3000.0, "z0_eff": 3000.0, "l": 6000.0, "w": 300.0, "h": 600.0, "yaw": 0.0}, {"id": "BEAM_0004", "type": "IfcBeam", "cat": "beam", "storey": "F1", "name": "Beam KL1 300x600", "cx": 0.0, "cy": 3000.0, "z0": 3000.0, "z0_eff": 3000.0, "l": 6000.0, "w": 300.0, "h": 600.0, "yaw": 90.0}, {"id": "BEAM_0005", "type": "IfcBeam", "cat": "beam", "storey": "F1", "name": "Beam KL1 300x600", "cx": 6000.0, "cy": 3000.0, "z0": 3000.0, "z0_eff": 3000.0, "l": 6000.0, "w": 300.0, "h": 600.0, "yaw": 90.0}, {"id": "BEAM_0006", "type": "IfcBeam", "cat": "beam", "storey": "F1", "name": "Beam KL1 300x600", "cx": 12000.0, "cy": 3000.0, "z0": 3000.0, "z0_eff": 3000.0, "l": 6000.0, "w": 300.0, "h": 600.0, "yaw": 90.0}, {"id": "BEAM_0007", "type": "IfcBeam", "cat": "beam", "storey": "F1", "name": "Beam KL1 300x600", "cx": 3000.0, "cy": 0.0, "z0": 3000.0, "z0_eff": 3000.0, "l": 6000.0, "w": 300.0, "h": 600.0, "yaw": 0.0}, {"id": "BEAM_0008", "type": "IfcBeam", "cat": "beam", "storey": "F2", "name": "Beam KL1 300x600", "cx": 3000.0, "cy": 0.0, "z0": 6600.0, "z0_eff": 6600.0, "l": 6000.0, "w": 300.0, "h": 600.0, "yaw": 0.0}, {"id": "BEAM_0009", "type": "IfcBeam", "cat": "beam", "storey": "F2", "name": "Beam KL1 300x600", "cx": 9000.0, "cy": 0.0, "z0": 6600.0, "z0_eff": 6600.0, "l": 6000.0, "w": 300.0, "h": 600.0, "yaw": 0.0}, {"id": "BEAM_0010", "type": "IfcBeam", "cat": "beam", "storey": "F2", "name": "Beam KL1 300x600", "cx": 3000.0, "cy": 6000.0, "z0": 6600.0, "z0_eff": 6600.0, "l": 6000.0, "w": 300.0, "h": 600.0, "yaw": 0.0}, {"id": "BEAM_0011", "type": "IfcBeam", "cat": "beam", "storey": "F2", "name": "Beam KL1 300x600", "cx": 9000.0, "cy": 6000.0, "z0": 6600.0, "z0_eff": 6600.0, "l": 6000.0, "w": 300.0, "h": 600.0, "yaw": 0.0}, {"id": "BEAM_0012", "type": "IfcBeam", "cat": "beam", "storey": "F2", "name": "Beam KL1 300x600", "cx": 0.0, "cy": 3000.0, "z0": 6600.0, "z0_eff": 6600.0, "l": 6000.0, "w": 300.0, "h": 600.0, "yaw": 90.0}, {"id": "BEAM_0013", "type": "IfcBeam", "cat": "beam", "storey": "F2", "name": "Beam KL1 300x600", "cx": 6000.0, "cy": 3000.0, "z0": 6600.0, "z0_eff": 6600.0, "l": 6000.0, "w": 300.0, "h": 600.0, "yaw": 90.0}, {"id": "BEAM_0014", "type": "IfcBeam", "cat": "beam", "storey": "F2", "name": "Beam KL1 300x600", "cx": 12000.0, "cy": 3000.0, "z0": 6600.0, "z0_eff": 6600.0, "l": 6000.0, "w": 300.0, "h": 600.0, "yaw": 90.0}, {"id": "FOOT_0001", "type": "IfcFooting", "cat": "slab_footing_roof", "storey": "F0", "name": "Footing DJ1 1400x1400x500", "cx": 0.0, "cy": 0.0, "z0": -1200.0, "z0_eff": -1200.0, "l": 1400.0, "w": 1400.0, "h": 500.0, "yaw": 0.0}, {"id": "FOOT_0002", "type": "IfcFooting", "cat": "slab_footing_roof", "storey": "F0", "name": "Footing DJ1 1400x1400x500", "cx": 6000.0, "cy": 0.0, "z0": -1200.0, "z0_eff": -1200.0, "l": 1400.0, "w": 1400.0, "h": 500.0, "yaw": 0.0}, {"id": "FOOT_0003", "type": "IfcFooting", "cat": "slab_footing_roof", "storey": "F0", "name": "Footing DJ1 1400x1400x500", "cx": 12000.0, "cy": 0.0, "z0": -1200.0, "z0_eff": -1200.0, "l": 1400.0, "w": 1400.0, "h": 500.0, "yaw": 0.0}, {"id": "FOOT_0004", "type": "IfcFooting", "cat": "slab_footing_roof", "storey": "F0", "name": "Footing DJ1 1400x1400x500", "cx": 0.0, "cy": 6000.0, "z0": -1200.0, "z0_eff": -1200.0, "l": 1400.0, "w": 1400.0, "h": 500.0, "yaw": 0.0}, {"id": "FOOT_0005", "type": "IfcFooting", "cat": "slab_footing_roof", "storey": "F0", "name": "Footing DJ1 1400x1400x500", "cx": 6000.0, "cy": 6000.0, "z0": -1200.0, "z0_eff": -1200.0, "l": 1400.0, "w": 1400.0, "h": 500.0, "yaw": 0.0}, {"id": "FOOT_0006", "type": "IfcFooting", "cat": "slab_footing_roof", "storey": "F0", "name": "Footing DJ1 1400x1400x500", "cx": 12000.0, "cy": 6000.0, "z0": -1200.0, "z0_eff": -1200.0, "l": 1400.0, "w": 1400.0, "h": 500.0, "yaw": 0.0}, {"id": "SLAB_0001", "type": "IfcSlab", "cat": "slab_footing_roof", "storey": "F1", "name": "F1 Floor Slab", "cx": 6000.0, "cy": 3000.0, "z0": -120.0, "z0_eff": -120.0, "l": 12000.0, "w": 6000.0, "h": 120.0, "yaw": 0.0}, {"id": "SLAB_0002", "type": "IfcSlab", "cat": "slab_footing_roof", "storey": "F2", "name": "F2 Floor Slab", "cx": 6000.0, "cy": 3000.0, "z0": 3480.0, "z0_eff": 3480.0, "l": 12000.0, "w": 6000.0, "h": 120.0, "yaw": 0.0}, {"id": "ROOF_0001", "type": "IfcRoof", "cat": "slab_footing_roof", "storey": "ROOF", "name": "Roof Slab", "cx": 6000.0, "cy": 3000.0, "z0": 7080.0, "z0_eff": 7080.0, "l": 12000.0, "w": 6000.0, "h": 120.0, "yaw": 0.0}, {"id": "DOOR_0001", "type": "IfcDoor", "cat": "door", "storey": "F1", "name": "Door M1021", "cx": 3000.0, "cy": 0.0, "z0": 0.0, "z0_eff": 0.0, "l": 1000.0, "w": 200.0, "h": 2100.0, "yaw": 0.0}, {"id": "DOOR_0002", "type": "IfcDoor", "cat": "door", "storey": "F1", "name": "Door M0921", "cx": 6000.0, "cy": 2400.0, "z0": 0.0, "z0_eff": 0.0, "l": 900.0, "w": 200.0, "h": 2100.0, "yaw": 90.0}, {"id": "DOOR_0003", "type": "IfcDoor", "cat": "door", "storey": "F2", "name": "Door M1021", "cx": 3000.0, "cy": 0.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 1000.0, "w": 200.0, "h": 2100.0, "yaw": 0.0}, {"id": "DOOR_0004", "type": "IfcDoor", "cat": "door", "storey": "F2", "name": "Door M0921", "cx": 6000.0, "cy": 2400.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 900.0, "w": 200.0, "h": 2100.0, "yaw": 90.0}, {"id": "CW_0001", "type": "IfcCurtainWall", "cat": "window_curtainwall", "storey": "F1", "name": "CurtainWall 6000", "cx": 9000.0, "cy": 0.0, "z0": 0.0, "z0_eff": 0.0, "l": 6000.0, "w": 100.0, "h": 3480.0, "yaw": 0.0}, {"id": "WIN_0001", "type": "IfcWindow", "cat": "window_curtainwall", "storey": "F1", "name": "Window C1815", "cx": 3000.0, "cy": 6000.0, "z0": 900.0, "z0_eff": 900.0, "l": 1800.0, "w": 200.0, "h": 1500.0, "yaw": 0.0}, {"id": "WIN_0002", "type": "IfcWindow", "cat": "window_curtainwall", "storey": "F1", "name": "Window C1815", "cx": 9000.0, "cy": 6000.0, "z0": 900.0, "z0_eff": 900.0, "l": 1800.0, "w": 200.0, "h": 1500.0, "yaw": 0.0}, {"id": "CW_0002", "type": "IfcCurtainWall", "cat": "window_curtainwall", "storey": "F2", "name": "CurtainWall 6000", "cx": 9000.0, "cy": 0.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 6000.0, "w": 100.0, "h": 3480.0, "yaw": 0.0}, {"id": "WIN_0003", "type": "IfcWindow", "cat": "window_curtainwall", "storey": "F2", "name": "Window C1815", "cx": 3000.0, "cy": 6000.0, "z0": 4500.0, "z0_eff": 4500.0, "l": 1800.0, "w": 200.0, "h": 1500.0, "yaw": 0.0}, {"id": "WIN_0004", "type": "IfcWindow", "cat": "window_curtainwall", "storey": "F2", "name": "Window C1815", "cx": 9000.0, "cy": 6000.0, "z0": 4500.0, "z0_eff": 4500.0, "l": 1800.0, "w": 200.0, "h": 1500.0, "yaw": 0.0}, {"id": "STAIR_LND_0001", "type": "IfcSlab", "cat": "stair", "storey": "F1", "name": "F1 Stair Landing", "cx": 10700.0, "cy": 2700.0, "z0": 1680.0, "z0_eff": 1680.0, "l": 1200.0, "w": 2600.0, "h": 120.0, "yaw": 0.0}, {"id": "STAIR_0001_0", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 1", "cx": 7550.0, "cy": 2000.0, "z0": 0.0, "l": 300.0, "w": 1200.0, "h": 200.0, "z0_eff": 0.0, "yaw": -0.0}, {"id": "STAIR_0001_1", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 1", "cx": 7850.0, "cy": 2000.0, "z0": 0.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 120.0, "yaw": -0.0}, {"id": "STAIR_0001_2", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 1", "cx": 8150.0, "cy": 2000.0, "z0": 0.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 320.0, "yaw": -0.0}, {"id": "STAIR_0001_3", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 1", "cx": 8450.0, "cy": 2000.0, "z0": 0.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 520.0, "yaw": -0.0}, {"id": "STAIR_0001_4", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 1", "cx": 8750.0, "cy": 2000.0, "z0": 0.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 720.0, "yaw": -0.0}, {"id": "STAIR_0001_5", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 1", "cx": 9050.0, "cy": 2000.0, "z0": 0.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 920.0, "yaw": -0.0}, {"id": "STAIR_0001_6", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 1", "cx": 9350.0, "cy": 2000.0, "z0": 0.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 1120.0, "yaw": -0.0}, {"id": "STAIR_0001_7", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 1", "cx": 9650.0, "cy": 2000.0, "z0": 0.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 1320.0, "yaw": -0.0}, {"id": "STAIR_0001_8", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 1", "cx": 9950.0, "cy": 2000.0, "z0": 0.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 1520.0, "yaw": -0.0}, {"id": "STAIR_0002_0", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 2", "cx": 7550.0, "cy": 3400.0, "z0": 1800.0, "l": 300.0, "w": 1200.0, "h": 200.0, "z0_eff": 1800.0, "yaw": -0.0}, {"id": "STAIR_0002_1", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 2", "cx": 7850.0, "cy": 3400.0, "z0": 1800.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 1920.0, "yaw": -0.0}, {"id": "STAIR_0002_2", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 2", "cx": 8150.0, "cy": 3400.0, "z0": 1800.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 2120.0, "yaw": -0.0}, {"id": "STAIR_0002_3", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 2", "cx": 8450.0, "cy": 3400.0, "z0": 1800.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 2320.0, "yaw": -0.0}, {"id": "STAIR_0002_4", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 2", "cx": 8750.0, "cy": 3400.0, "z0": 1800.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 2520.0, "yaw": -0.0}, {"id": "STAIR_0002_5", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 2", "cx": 9050.0, "cy": 3400.0, "z0": 1800.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 2720.0, "yaw": -0.0}, {"id": "STAIR_0002_6", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 2", "cx": 9350.0, "cy": 3400.0, "z0": 1800.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 2920.0, "yaw": -0.0}, {"id": "STAIR_0002_7", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 2", "cx": 9650.0, "cy": 3400.0, "z0": 1800.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 3120.0, "yaw": -0.0}, {"id": "STAIR_0002_8", "type": "IfcStairFlight", "cat": "stair", "storey": "F1", "name": "F1 Stair Flight 2", "cx": 9950.0, "cy": 3400.0, "z0": 1800.0, "l": 300.0, "w": 1200.0, "h": 280.0, "z0_eff": 3320.0, "yaw": -0.0}, {"id": "RAIL_0001", "type": "IfcRailing", "cat": "railing", "storey": "F2", "name": "F2 Railing", "cx": 8800.0, "cy": 2700.0, "z0": 3600.0, "z0_eff": 3600.0, "l": 2600.0, "w": 60.0, "h": 1100.0, "yaw": 0.0}, {"id": "RAIL_0002", "type": "IfcRailing", "cat": "railing", "storey": "ROOF", "name": "ROOF Railing", "cx": 6000.0, "cy": 100.0, "z0": 7200.0, "z0_eff": 7200.0, "l": 11800.0, "w": 60.0, "h": 1100.0, "yaw": 0.0}], "class_counts": {"beam": 14, "slab_footing_roof": 9, "column": 12, "wall": 14, "door": 4, "window_curtainwall": 6, "stair": 3, "railing": 2}, "colors": {"beam": "#f59e0b", "slab_footing_roof": "#94a3b8", "column": "#ef4444", "wall": "#e2e8f0", "door": "#a855f7", "window_curtainwall": "#38bdf8", "stair": "#22c55e", "railing": "#f472b6"}, "labels_zh": {"beam": "梁", "slab_footing_roof": "板/基础/屋面", "column": "柱", "wall": "墙", "door": "门", "window_curtainwall": "窗/幕墙", "stair": "楼梯", "railing": "栏杆"}, "classes": ["beam", "slab_footing_roof", "column", "wall", "door", "window_curtainwall", "stair", "railing"], "repairs": [{"rule": "column_grid_snap", "severity": "info", "message": "Column offset 60.0 mm from grid intersection; snapped to (6000, 0).", "action": "snapped_to_grid"}, {"rule": "wall_dedup", "severity": "warning", "message": "Duplicate wall overlap (1.00, perp=0.0 mm); dropped WALL_0007.", "action": "deduplicated"}, {"rule": "wall_corner_snap", "severity": "info", "message": "Closed 120.0 mm corner gap between WALL_0005 and WALL_0001 on F1.", "action": "extended_endpoint"}, {"rule": "beam_support_snap", "severity": "warning", "message": "Extended floating beam BEAM_0007 by 350.0 mm to reach WALL_0004.", "action": "extended_to_support"}], "summary": {"output_ifc": "/tmp/cad2bim_bench/output.ifc", "reference_ifc": "/tmp/cad2bim_bench/case_001/reference.ifc", "ifc_valid": true, "ifc_schema": "IFC4", "solid_element_count": 64, "class_counts": {"beam": 14, "slab_footing_roof": 9, "column": 12, "wall": 14, "door": 4, "window_curtainwall": 6, "stair": 3, "railing": 2}, "sheet_stats": [{"sheet_id": "A_F1_0", "source_file": "architecture.dxf", "discipline": "architecture", "storey": "F1", "title": "一层平面图", "entity_count": 58, "axis_count": 5, "offset_xy_mm": [-0.0, -0.0], "rotation_deg": 0.0, "alignment_error_mm": 0.0}, {"sheet_id": "A_F2_1", "source_file": "architecture.dxf", "discipline": "architecture", "storey": "F2", "title": "二层平面图", "entity_count": 42, "axis_count": 5, "offset_xy_mm": [-28000.0, -650.0], "rotation_deg": 0.0, "alignment_error_mm": 0.0}, {"sheet_id": "A_ROOF_2", "source_file": "architecture.dxf", "discipline": "architecture", "storey": "ROOF", "title": "屋面平面图", "entity_count": 22, "axis_count": 5, "offset_xy_mm": [-56000.0, 450.0], "rotation_deg": 0.0, "alignment_error_mm": 0.0}, {"sheet_id": "S_F2_0", "source_file": "structure.dxf", "discipline": "structure", "storey": "F2", "title": "二层柱及梁配筋图", "entity_count": 45, "axis_count": 5, "offset_xy_mm": [-38000.0, -17800.0], "rotation_deg": 0.0, "alignment_error_mm": 0.0}, {"sheet_id": "S_F0_1", "source_file": "structure.dxf", "discipline": "structure", "storey": "F0", "title": "基础平面布置图", "entity_count": 24, "axis_count": 5, "offset_xy_mm": [14000.0, -18500.0], "rotation_deg": 0.0, "alignment_error_mm": 0.0}, {"sheet_id": "S_F1_2", "source_file": "structure.dxf", "discipline": "structure", "storey": "F1", "title": "一层柱及梁配筋图", "entity_count": 45, "axis_count": 5, "offset_xy_mm": [-12000.0, -19200.0], "rotation_deg": 0.0, "alignment_error_mm": 0.0}], "repair_count": 4, "repairs_by_rule": {"column_grid_snap": 1, "wall_dedup": 1, "wall_corner_snap": 1, "beam_support_snap": 1}, "max_alignment_error_mm": 0.0, "metrics": {"official_score_100": 100.0, "tolerance_mm": 50.0, "active_class_count": 8, "mean_3d_aabb_iou": 1.0, "per_class": {"beam": {"active": true, "pred_count": 14, "ref_count": 14, "pred_points": 2016, "ref_points": 2016, "precision": 1.0, "recall": 1.0, "f1": 1.0, "mean_best_iou": 1.0}, "slab_footing_roof": {"active": true, "pred_count": 9, "ref_count": 9, "pred_points": 1152, "ref_points": 1152, "precision": 1.0, "recall": 1.0, "f1": 1.0, "mean_best_iou": 1.0}, "column": {"active": true, "pred_count": 12, "ref_count": 12, "pred_points": 1152, "ref_points": 1152, "precision": 1.0, "recall": 1.0, "f1": 1.0, "mean_best_iou": 1.0}, "wall": {"active": true, "pred_count": 14, "ref_count": 14, "pred_points": 3168, "ref_points": 3168, "precision": 1.0, "recall": 1.0, "f1": 1.0, "mean_best_iou": 1.0}, "door": {"active": true, "pred_count": 4, "ref_count": 4, "pred_points": 480, "ref_points": 480, "precision": 1.0, "recall": 1.0, "f1": 1.0, "mean_best_iou": 1.0}, "window_curtainwall": {"active": true, "pred_count": 6, "ref_count": 6, "pred_points": 1120, "ref_points": 1120, "precision": 1.0, "recall": 1.0, "f1": 1.0, "mean_best_iou": 1.0}, "stair": {"active": true, "pred_count": 3, "ref_count": 3, "pred_points": 334, "ref_points": 334, "precision": 1.0, "recall": 1.0, "f1": 1.0, "mean_best_iou": 1.0}, "railing": {"active": true, "pred_count": 2, "ref_count": 2, "pred_points": 336, "ref_points": 336, "precision": 1.0, "recall": 1.0, "f1": 1.0, "mean_best_iou": 1.0}}}}};
+document.getElementById("title").textContent = DATA.project + " (IFC4)";
+
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+
+let activeStorey = "ALL";
+let wireframe = false;
+const visibleCats = new Set(DATA.classes);
+
+// Compute scene center
+const els = DATA.elements || [];
+let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, minZ = 1e9, maxZ = -1e9;
+for (const e of els) {
+  minX = Math.min(minX, e.cx - e.l * 0.5); maxX = Math.max(maxX, e.cx + e.l * 0.5);
+  minY = Math.min(minY, e.cy - e.w * 0.5); maxY = Math.max(maxY, e.cy + e.w * 0.5);
+  minZ = Math.min(minZ, e.z0_eff); maxZ = Math.max(maxZ, e.z0_eff + e.h);
+}
+const center = [(minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5];
+const span = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 5000);
+
+let yaw = -0.72, pitch = 0.52, zoom = 1.0, panX = 0, panY = 0;
+
+function resetView() {
+  yaw = -0.72; pitch = 0.52; zoom = 1.0; panX = 0; panY = 0;
+  render();
+}
+
+function project(pt) {
+  const x = pt[0] - center[0];
+  const y = pt[1] - center[1];
+  const z = pt[2] - center[2];
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const rx = x * cy - y * sy;
+  const ry = x * sy + y * cy;
+  const rz = z;
+  const py = ry * cp - rz * sp;
+  const pz = ry * sp + rz * cp;
+  const dist = span * 2.2 / zoom;
+  const s = (Math.min(cv.width, cv.height) * 0.85) / (dist + py);
+  return [cv.width * 0.5 + panX + rx * s * 1.15, cv.height * 0.52 + panY - pz * s * 1.15, py];
+}
+
+function boxCorners(e) {
+  const hl = e.l * 0.5, hw = e.w * 0.5;
+  const rad = (e.yaw || 0) * Math.PI / 180;
+  const c = Math.cos(rad), s = Math.sin(rad);
+  const z0 = e.z0_eff, z1 = e.z0_eff + e.h;
+  const local = [[-hl,-hw],[hl,-hw],[hl,hw],[-hl,hw]];
+  const bot = local.map(([lx,ly]) => [e.cx + lx*c - ly*s, e.cy + lx*s + ly*c, z0]);
+  const top = local.map(([lx,ly]) => [e.cx + lx*c - ly*s, e.cy + lx*s + ly*c, z1]);
+  return bot.concat(top);
+}
+
+const FACES = [
+  [0,1,2,3], [4,5,6,7], [0,1,5,4], [1,2,6,5], [2,3,7,6], [3,0,4,7]
+];
+const SHADE = [0.62, 1.0, 0.85, 0.74, 0.78, 0.9];
+
+function shadeHex(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
+  const g = Math.min(255, Math.round(((n >> 8) & 255) * f));
+  const b = Math.min(255, Math.round((n & 255) * f));
+  return `rgb(${r},${g},${b})`;
+}
+
+function render() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#0b1120";
+  ctx.fillRect(0, 0, cv.width, cv.height);
+
+  // Subtle Z=0 reference grid
+  ctx.strokeStyle = "rgba(148,163,184,0.14)";
+  ctx.lineWidth = 1;
+  for (let gx = -2000; gx <= 14000; gx += 2000) {
+    const a = project([gx, -2000, 0]), b = project([gx, 8000, 0]);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+  for (let gy = -2000; gy <= 8000; gy += 2000) {
+    const a = project([-2000, gy, 0]), b = project([14000, gy, 0]);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+
+  const polys = [];
+  for (const e of els) {
+    if (activeStorey !== "ALL" && e.storey !== activeStorey) continue;
+    if (!visibleCats.has(e.cat)) continue;
+    const pts = boxCorners(e).map(project);
+    const col = DATA.colors[e.cat] || "#cbd5e1";
+    const alpha = e.cat === "window_curtainwall" ? 0.55 : e.cat === "wall" ? 0.86 : 0.96;
+    for (let fi = 0; fi < FACES.length; fi++) {
+      const idx = FACES[fi];
+      const depth = (pts[idx[0]][2] + pts[idx[1]][2] + pts[idx[2]][2] + pts[idx[3]][2]) * 0.25;
+      polys.push({ pts: idx.map(k => pts[k]), depth, col: shadeHex(col, SHADE[fi]), alpha });
+    }
+  }
+  polys.sort((a, b) => b.depth - a.depth);
+  for (const poly of polys) {
+    ctx.beginPath();
+    ctx.moveTo(poly.pts[0][0], poly.pts[0][1]);
+    for (let i = 1; i < 4; i++) ctx.lineTo(poly.pts[i][0], poly.pts[i][1]);
+    ctx.closePath();
+    if (!wireframe) {
+      ctx.globalAlpha = poly.alpha;
+      ctx.fillStyle = poly.col;
+      ctx.fill();
+    }
+    ctx.globalAlpha = wireframe ? 0.85 : 0.28;
+    ctx.strokeStyle = wireframe ? poly.col : "#0f172a";
+    ctx.lineWidth = wireframe ? 1.2 : 0.8;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1.0;
+}
+
+// Build UI panels
+const kpiBox = document.getElementById("kpis");
+const m = (DATA.summary && DATA.summary.metrics) || {};
+const kpiRows = [
+  ["Score (50mm)", m.official_score_100 != null ? m.official_score_100.toFixed(2) : "N/A"],
+  ["Mean 3D IoU", m.mean_3d_aabb_iou != null ? (m.mean_3d_aabb_iou * 100).toFixed(1) + "%" : "N/A"],
+  ["IFC Elements", (DATA.summary && DATA.summary.solid_element_count) || els.length],
+  ["Repairs", DATA.repairs.length],
+];
+for (const [k, v] of kpiRows) {
+  const d = document.createElement("div");
+  d.innerHTML = `<span style="color:#9ca3af;font-size:10px">${k}</span><strong>${v}</strong>`;
+  kpiBox.appendChild(d);
+}
+
+const stBox = document.getElementById("storeys");
+for (const st of ["ALL"].concat(DATA.stories)) {
+  const b = document.createElement("button");
+  b.textContent = st;
+  if (st === "ALL") b.classList.add("active");
+  b.onclick = () => {
+    activeStorey = st;
+    Array.from(stBox.children).forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    render();
+  };
+  stBox.appendChild(b);
+}
+
+const clsBox = document.getElementById("classes");
+for (const c of DATA.classes) {
+  const lbl = document.createElement("label");
+  lbl.className = "cls-row";
+  const cnt = (DATA.class_counts && DATA.class_counts[c]) || 0;
+  lbl.innerHTML = `<span><input type="checkbox" checked style="margin-right:6px" /><span class="swatch" style="background:${DATA.colors[c]}"></span>${c} (${DATA.labels_zh[c]})</span><span style="color:#9ca3af">${cnt}</span>`;
+  const cb = lbl.querySelector("input");
+  cb.onchange = () => {
+    if (cb.checked) visibleCats.add(c); else visibleCats.delete(c);
+    render();
+  };
+  clsBox.appendChild(lbl);
+}
+
+const repBox = document.getElementById("repairs");
+if (!DATA.repairs.length) {
+  repBox.innerHTML = `<div style="color:#9ca3af">No geometric issues detected.</div>`;
+} else {
+  for (const r of DATA.repairs) {
+    const div = document.createElement("div");
+    div.className = "repair-item";
+    div.innerHTML = `<strong>${r.rule}</strong>: ${r.message}`;
+    repBox.appendChild(div);
+  }
+}
+
+document.getElementById("btnReset").onclick = resetView;
+document.getElementById("btnWire").onclick = (ev) => {
+  wireframe = !wireframe;
+  ev.target.classList.toggle("active", wireframe);
+  render();
+};
+
+let dragging = false, lx = 0, ly = 0;
+cv.addEventListener("pointerdown", e => { dragging = true; lx = e.clientX; ly = e.clientY; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointerup", e => { dragging = false; cv.releasePointerCapture(e.pointerId); });
+cv.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  const dx = e.clientX - lx, dy = e.clientY - ly;
+  lx = e.clientX; ly = e.clientY;
+  if (e.shiftKey) { panX += dx * (window.devicePixelRatio || 1); panY += dy * (window.devicePixelRatio || 1); }
+  else { yaw += dx * 0.008; pitch = Math.max(-1.2, Math.min(1.4, pitch + dy * 0.008)); }
+  render();
+});
+cv.addEventListener("wheel", e => {
+  e.preventDefault();
+  zoom = Math.max(0.35, Math.min(4.0, zoom * (e.deltaY > 0 ? 0.9 : 1.1)));
+  render();
+}, { passive: false });
+window.addEventListener("resize", render);
+render();
+</script>
+</body>
+</html>
